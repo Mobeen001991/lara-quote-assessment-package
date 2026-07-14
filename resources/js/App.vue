@@ -3,11 +3,11 @@
         <h1>Quotes</h1>
         <div class="d-flex justify-content-between align-items-center mb-3">
             <label>Total Records: {{ totalRecords  }}</label>
-            <input type="text" class="quote-search" v-model="quoteSearch" placeholder="Search quotes..." />
+            <input type="text" class="quote-search" v-model="quoteSearch" placeholder="Search quote id..." />
         </div>
         <div v-if="error" class="alert">{{ error }} <span v-if="retryAfter>0">Retry after {{ retryAfter }} seconds</span></div>
         <QuoteTable :quotes="quotes" />
-        <Paginate v-if="!isSearching && totalPage > 1" :current-page="currentPage" :total-page="totalPage" @go-to-page="goToPage" />
+        <Paginate v-if="!isSearching && totalPage > 1" :reqInprogress :current-page="currentPage" :total-page="totalPage" @go-to-page="goToPage" />
     </div>
 </template>
 <script setup lang="ts">
@@ -26,6 +26,7 @@ const quotes = ref<Quote[]>([]);
 const currentPage = ref(1);
 const quoteSearch = ref(''); 
 const error = ref<string>('');
+const reqInprogress = ref<Boolean>(false)
 
 const isSearching = computed(() => quoteSearch.value.trim() !== '');
 onMounted(() => {
@@ -34,6 +35,9 @@ onMounted(() => {
  
 const fetchQuotes = async (page:number, id: string = '') => {
     currentPage.value = page;
+    error.value = ''
+    retryAfter.value = 0
+    reqInprogress.value = true
     const params = new URLSearchParams({
             page: page.toString(),
         });
@@ -56,14 +60,17 @@ const fetchQuotes = async (page:number, id: string = '') => {
         quotes.value = result.quotes
         totalPage.value = Math.ceil(result.total / itemPerPage)
         totalRecords.value = result.total
+        reqInprogress.value = false
+
     } catch(e) {
         error.value = 'Something went wrong fetching quotes.';
+        reqInprogress.value = false
     }
 }
 const goToPage = (page: number) => fetchQuotes(page)
 watchDebounced(
     quoteSearch,
-    () => fetchQuotes(currentPage.value, quoteSearch.value),
+    () => fetchQuotes(1, quoteSearch.value),
     {
         debounce: 500,
         maxWait: 1000,
