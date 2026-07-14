@@ -1,0 +1,53 @@
+services:
+  app:
+    build: .
+    ports:
+      - "8080:8000"
+
+    volumes:
+      - ./:/package
+
+    environment:
+      - CACHE_STORE=file
+      - APP_ENV=local
+      - APP_DEBUG=true
+      - QUOTES_DUMMY_URL=https://dummyjson.com/quotes
+
+    command: >
+      bash -c "
+        set -e
+
+        if [ ! -f /app/artisan ]; then
+          echo 'No Laravel app found. Installing fresh...'
+          composer create-project laravel/laravel:^12.0 /app --no-interaction
+        fi
+
+        cd /app
+
+        echo 'Registering local package path...'
+        composer config repositories.local path /package
+        composer config minimum-stability dev
+        composer config prefer-stable true
+        composer require quotes/quotes-package:* -W --no-interaction
+
+        php artisan key:generate --force
+
+        echo 'Building package assets...'
+        cd /package
+        npm install
+        npm run build
+        cd /app
+
+        echo 'Publishing package assets...'
+        php artisan vendor:publish --tag=quotes-config --force
+        php artisan vendor:publish --tag=quotes-assets --force
+
+        cp /package/docker/web.php routes/web.php
+
+
+
+        php artisan optimize:clear
+
+        echo 'Server starting on http://localhost:8080'
+        php artisan serve --host=0.0.0.0 --port=8000
+      "
